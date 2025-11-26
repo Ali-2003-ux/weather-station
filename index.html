@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ultimate Weather Station</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        wu: { blue: '#0072c6', dark: '#1a1a1a', card: '#2d2d2d' }
+                    },
+                    animation: {
+                        'marquee': 'marquee 25s linear infinite',
+                    },
+                    keyframes: {
+                        marquee: {
+                            '0%': { transform: 'translateX(100%)' },
+                            '100%': { transform: 'translateX(-100%)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap');
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            transition: background-color 0.5s, color 0.3s;
+        }
+
+        /* Dynamic Gradients */
+        .bg-dawn {
+            background: linear-gradient(to bottom, #ff9a9e 0%, #fecfef 99%, #fecfef 100%);
+        }
+
+        .bg-day {
+            background: linear-gradient(to bottom, #a1c4fd 0%, #c2e9fb 100%);
+        }
+
+        .bg-dusk {
+            background: linear-gradient(to bottom, #fa709a 0%, #fee140 100%);
+        }
+
+        .bg-night {
+            background: linear-gradient(to bottom, #0f2027, #203a43, #2c5364);
+            color: white;
+        }
+
+        .wu-card {
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+            background-color: rgba(255, 255, 255, 0.8);
+        }
+
+        .dark .wu-card {
+            background-color: rgba(31, 41, 55, 0.8);
+        }
+
+        .temp-large {
+            font-size: 5.5rem;
+            font-weight: 300;
+            line-height: 1;
+            letter-spacing: -2px;
+        }
+
+        .unit-large {
+            font-size: 2.5rem;
+            vertical-align: top;
+            position: relative;
+            top: 10px;
+            font-weight: 300;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 320px;
+            width: 100%;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        .dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+
+        /* Animations */
+        @keyframes pulse-ring {
+            0% {
+                transform: scale(0.8);
+                opacity: 0.5;
+            }
+
+            100% {
+                transform: scale(2);
+                opacity: 0;
+            }
+        }
+
+        .status-dot::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: inherit;
+            border-radius: 50%;
+            z-index: -1;
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+    </style>
+</head>
+
+<body class="bg-day min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <nav
+        class="bg-white/10 dark:bg-black/30 text-white p-4 shadow-lg sticky top-0 z-50 backdrop-blur-md border-b border-white/10">
+        <div class="container mx-auto flex justify-between items-center">
+            <div class="flex items-center space-x-4">
+                <div class="relative">
+                    <i class="fas fa-satellite-dish text-3xl drop-shadow-md"></i>
+                    <span id="status-indicator"
+                        class="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full status-dot"></span>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight drop-shadow-sm">Ultimate<span
+                            class="font-light opacity-80">Station</span></h1>
+
+                    <!-- Station Switcher -->
+                    <div class="relative group">
+                        <button
+                            class="text-xs font-mono opacity-90 tracking-wider flex items-center hover:text-blue-200 transition"
+                            id="current-station-btn">
+                            <span id="station-name-display">LOADING...</span> <i
+                                class="fas fa-chevron-down ml-1 text-[10px]"></i>
+                        </button>
+                        <!-- Dropdown -->
+                        <div
+                            class="absolute left-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-md shadow-xl py-1 hidden group-hover:block text-gray-800 dark:text-gray-200 z-50">
+                            <div id="station-list-dropdown">
+                                <!-- Stations injected here -->
+                            </div>
+                            <div class="border-t dark:border-gray-700 mt-1 pt-1">
+                                <a href="#" onclick="openSettings('devices')"
+                                    class="block px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 text-blue-600 dark:text-blue-400 font-bold">
+                                    <i class="fas fa-plus-circle mr-1"></i> Manage Devices
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+            <div class="flex items-center space-x-6">
+                <div class="text-right hidden lg:block">
+                    <p class="text-xl font-bold font-mono drop-shadow-sm" id="current-time">--:--</p>
+                    <p class="text-xs uppercase tracking-widest opacity-80" id="current-date">--/--/----</p>
+                </div>
+                <div class="flex space-x-2">
+                    <button onclick="toggleDarkMode()"
+                        class="p-2 rounded-full hover:bg-white/20 transition duration-300 backdrop-blur-sm"
+                        title="Toggle Theme">
+                        <i class="fas fa-moon text-xl drop-shadow-md" id="theme-icon"></i>
+                    </button>
+                    <button onclick="openSettings('general')"
+                        class="p-2 rounded-full hover:bg-white/20 transition duration-300 backdrop-blur-sm"
+                        title="Settings">
+                        <i class="fas fa-sliders-h text-xl drop-shadow-md"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container mx-auto p-4 space-y-6 max-w-7xl flex-grow">
+
+        <!-- Smart Insights Ticker (Mobile/Desktop) -->
+        <div class="wu-card rounded-lg p-3 flex items-center overflow-hidden shadow-sm border border-white/20">
+            <span
+                class="bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded mr-3 uppercase tracking-wider whitespace-nowrap">Live
+                Updates</span>
+            <div class="overflow-hidden relative w-full">
+                <div class="whitespace-nowrap animate-marquee" id="weather-ticker">
+                    Waiting for data...
+                </div>
+            </div>
+        </div>
+
+        <!-- Top Row: Current & Forecast -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+            <!-- Main Current Conditions -->
+            <div
+                class="wu-card rounded-xl shadow-lg p-6 col-span-1 lg:col-span-2 flex flex-col justify-between relative overflow-hidden group">
+                <!-- Background Decoration -->
+                <div
+                    class="absolute top-0 right-0 -mt-10 -mr-10 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl group-hover:bg-blue-500/20 transition duration-1000">
+                </div>
+
+                <div class="flex flex-col md:flex-row items-center justify-between z-10">
+                    <div class="flex items-center space-x-8">
+                        <div class="text-center">
+                            <i id="weather-icon"
+                                class="fas fa-sun text-yellow-500 text-7xl mb-3 drop-shadow-lg transition-transform hover:scale-110 duration-300"></i>
+                            <p class="text-gray-600 dark:text-gray-300 font-medium text-lg" id="forecast-text">
+                                Loading...</p>
+                        </div>
+                        <div>
+                            <div class="text-gray-900 dark:text-white">
+                                <span class="temp-large" id="temp">--</span>
+                                <span class="unit-large" id="temp-unit">°F</span>
+                            </div>
+                            <p class="text-gray-600 dark:text-gray-300 text-lg">Feels Like <span id="feels-like"
+                                    class="font-bold text-gray-800 dark:text-gray-100">--°</span></p>
+                        </div>
+                    </div>
+
+                    <!-- Detailed Grid -->
+                    <div class="mt-8 md:mt-0 grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-6 w-full md:w-auto">
+                        <div class="group/item">
+                            <p
+                                class="text-xs text-gray-500 dark:text-gray-400 uppercase font-bold tracking-wider mb-1 group-hover/item:text-blue-500 transition">
+                                <i class="fas fa-tint mr-1"></i> Humidity</p>
+                            <p class="text-2xl font-semibold text-gray-800 dark:text-white"><span
+                                    id="humidity">--</span><span class="text-sm font-normal text-gray-500">%</span></p>
+                        </div>
+                        <div class="group/item">
+                            <p
+                                class="text-xs text-gray-500 dark:text-gray-400 uppercase font-bold tracking-wider mb-1 group-hover/item:text-blue-500 transition">
+                                <i class="fas fa-droplet mr-1"></i> Dew Point</p>
+                            <p class="text-2xl font-semibold text-gray-800 dark:text-white"><span
+                                    id="dewpoint">--</span><span id="dew-unit"
+                                    class="text-sm font-normal text-gray-500">°</span></p>
+                        </div>
+                        <div class="group/item">
+                            <p
+                                class="text-xs text-gray-500 dark:text-gray-400 uppercase font-bold tracking-wider mb-1 group-hover/item:text-purple-500 transition">
+                                <i class="fas fa-tachometer-alt mr-1"></i> Pressure</p>
+                            <p class="text-2xl font-semibold text-gray-800 dark:text-white"><span
+                                    id="pressure">--</span> <span id="pressure-unit"
+                                    class="text-sm font-normal text-gray-500">inHg</span></p>
+                        </div>
+                        <div class="group/item">
+                            <p
+                                class="text-xs text-gray-500 dark:text-gray-400 uppercase font-bold tracking-wider mb-1 group-hover/item:text-yellow-500 transition">
+                                <i class="fas fa-sun mr-1"></i> UV Index</p>
+                            <p class="text-2xl font-semibold text-gray-800 dark:text-white"><span id="uv">--</span></p>
+                        </div>
+                        <div class="group/item">
+                            <p
+                                class="text-xs text-gray-500 dark:text-gray-400 uppercase font-bold tracking-wider mb-1 group-hover/item:text-orange-500 transition">
+                                <i class="fas fa-solar-panel mr-1"></i> Solar Rad</p>
+                            <p class="text-2xl font-semibold text-gray-800 dark:text-white"><span id="solar">--</span>
+                                <span id="solar-unit" class="text-sm font-normal text-gray-500">w/m²</span></p>
+                        </div>
+                        <div class="group/item">
+                            <p
+                                class="text-xs text-gray-500 dark:text-gray-400 uppercase font-bold tracking-wider mb-1 group-hover/item:text-blue-400 transition">
+                                <i class="fas fa-cloud-rain mr-1"></i> Rain Rate</p>
+                            <p class="text-2xl font-semibold text-gray-800 dark:text-white"><span id="rain">--</span>
+                                <span id="rain-unit" class="text-sm font-normal text-gray-500">in/h</span></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Side Panel: Wind & Moon -->
+            <div class="grid grid-rows-2 gap-6">
+                <!-- Wind Card -->
+                <div
+                    class="wu-card rounded-xl shadow-lg p-6 flex flex-col items-center justify-center relative hover:scale-[1.02] transition duration-300">
+                    <p class="text-gray-500 dark:text-gray-400 uppercase font-bold text-xs absolute top-4 left-4">Wind
+                    </p>
+                    <div
+                        class="relative w-28 h-28 flex items-center justify-center border-4 border-gray-100 dark:border-gray-700 rounded-full mb-2 bg-white/50 dark:bg-black/20">
+                        <i class="fas fa-location-arrow text-4xl text-blue-500 dark:text-blue-400 transform transition-transform duration-700 drop-shadow-md"
+                            id="wind-arrow" style="transform: rotate(0deg);"></i>
+                        <span class="absolute top-1 text-[10px] font-bold text-gray-400">N</span>
+                        <span class="absolute right-1 text-[10px] font-bold text-gray-400">E</span>
+                        <span class="absolute bottom-1 text-[10px] font-bold text-gray-400">S</span>
+                        <span class="absolute left-1 text-[10px] font-bold text-gray-400">W</span>
+                    </div>
+                    <div class="text-center">
+                        <span class="text-3xl font-bold text-gray-800 dark:text-white" id="wind-speed">--</span>
+                        <span class="text-sm font-medium text-gray-500" id="wind-unit">mph</span>
+                    </div>
+                    <p class="text-gray-500 text-xs mt-1">Gust: <span id="wind-gust"
+                            class="font-bold text-gray-700 dark:text-gray-300">--</span></p>
+                    <p class="text-gray-500 text-xs">Dir: <span id="wind-dir-text"
+                            class="font-bold text-gray-700 dark:text-gray-300">--</span></p>
+                </div>
+
+                <!-- Moon & Forecast Card -->
+                <div
+                    class="wu-card rounded-xl shadow-lg p-6 flex items-center justify-between relative overflow-hidden hover:scale-[1.02] transition duration-300">
+                    <div class="z-10">
+                        <p class="text-gray-500 dark:text-gray-400 uppercase font-bold text-xs mb-2">Moon Phase</p>
+                        <h3 class="text-xl font-bold text-gray-800 dark:text-white mb-1" id="moon-phase-name">Waxing
+                            Gibbous</h3>
+                        <p class="text-xs text-gray-500 dark:text-gray-400" id="moon-age">Age: 12 days</p>
+                    </div>
+                    <div class="z-10 text-5xl text-gray-300 dark:text-gray-600">
+                        <i class="fas fa-moon" id="moon-icon"></i>
+                    </div>
+                    <!-- Decorative Glow -->
+                    <div class="absolute -bottom-4 -right-4 w-24 h-24 bg-purple-500/10 rounded-full blur-2xl"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Section -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="wu-card rounded-xl shadow-lg p-6">
+                <h2
+                    class="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4 border-b dark:border-gray-700 pb-2 flex justify-between">
+                    <span>Temperature & Humidity</span>
+                    <i class="fas fa-thermometer-half"></i>
+                </h2>
+                <div class="chart-container">
+                    <canvas id="tempChart"></canvas>
+                </div>
+            </div>
+
+            <div class="wu-card rounded-xl shadow-lg p-6">
+                <h2
+                    class="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4 border-b dark:border-gray-700 pb-2 flex justify-between">
+                    <span>Wind Speed & Gusts</span>
+                    <i class="fas fa-wind"></i>
+                </h2>
+                <div class="chart-container">
+                    <canvas id="windChart"></canvas>
+                </div>
+            </div>
+
+            <div class="wu-card rounded-xl shadow-lg p-6">
+                <h2
+                    class="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4 border-b dark:border-gray-700 pb-2 flex justify-between">
+                    <span>Pressure & Rain</span>
+                    <i class="fas fa-cloud-showers-heavy"></i>
+                </h2>
+                <div class="chart-container">
+                    <canvas id="pressureChart"></canvas>
+                </div>
+            </div>
+
+            <div class="wu-card rounded-xl shadow-lg p-6">
+                <h2
+                    class="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4 border-b dark:border-gray-700 pb-2 flex justify-between">
+                    <span>Solar Radiation & UV</span>
+                    <i class="fas fa-sun"></i>
+                </h2>
+                <div class="chart-container">
+                    <canvas id="solarChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- History Table -->
+        <div class="wu-card rounded-xl shadow-lg p-6">
+            <div class="flex justify-between items-center mb-6 border-b dark:border-gray-700 pb-4">
+                <h2 class="text-lg font-bold text-gray-800 dark:text-white"><i
+                        class="fas fa-history mr-2 text-blue-500"></i>Historical Data</h2>
+                <a href="#" onclick="downloadExcel()"
+                    class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-full inline-flex items-center transition shadow-lg hover:shadow-xl transform hover:-translate-y-0.5">
+                    <i class="fas fa-file-excel mr-2"></i>
+                    Export Excel
+                </a>
+            </div>
+            <div class="overflow-x-auto rounded-lg border dark:border-gray-700">
+                <table class="min-w-full text-sm text-left text-gray-500 dark:text-gray-400">
+                    <thead class="text-xs text-gray-700 dark:text-gray-300 uppercase bg-gray-50 dark:bg-gray-700/50">
+                        <tr>
+                            <th class="px-6 py-4">Time</th>
+                            <th class="px-6 py-4">Temp (<span class="table-temp-unit">°F</span>)</th>
+                            <th class="px-6 py-4">Humidity</th>
+                            <th class="px-6 py-4">Wind (<span class="table-wind-unit">mph</span>)</th>
+                            <th class="px-6 py-4">Pressure (<span class="table-pressure-unit">in</span>)</th>
+                            <th class="px-6 py-4">Rain (<span class="table-rain-unit">in</span>)</th>
+                            <th class="px-6 py-4">Solar (<span class="table-solar-unit">w/m²</span>)</th>
+                            <th class="px-6 py-4">UV</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-table-body" class="divide-y divide-gray-200 dark:divide-gray-700">
+                        <!-- Rows -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal"
+        class="fixed inset-0 bg-black/60 hidden items-center justify-center z-50 backdrop-blur-sm transition-opacity duration-300">
+        <div
+            class="bg-white dark:bg-gray-800 rounded-2xl p-0 max-w-lg w-full mx-4 shadow-2xl transform scale-100 transition-transform duration-300 border border-gray-100 dark:border-gray-700 overflow-hidden">
+
+            <!-- Modal Header -->
+            <div
+                class="bg-gray-50 dark:bg-gray-700/50 p-4 border-b dark:border-gray-700 flex justify-between items-center">
+                <div class="flex space-x-4">
+                    <button onclick="switchSettingsTab('general')" id="tab-general"
+                        class="text-sm font-bold uppercase tracking-wider text-blue-600 border-b-2 border-blue-600 pb-1">General</button>
+                    <button onclick="switchSettingsTab('devices')" id="tab-devices"
+                        class="text-sm font-bold uppercase tracking-wider text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 pb-1">Devices</button>
+                </div>
+                <button onclick="closeSettings()" class="text-gray-400 hover:text-red-500 transition">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+
+            <!-- General Settings Tab -->
+            <div id="content-general" class="p-8 space-y-6">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label
+                            class="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mb-2">Temperature</label>
+                        <select id="setting-temp"
+                            class="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg p-2.5 text-gray-700 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
+                            <option value="F">Fahrenheit (°F)</option>
+                            <option value="C">Celsius (°C)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mb-2">Wind
+                            Speed</label>
+                        <select id="setting-wind"
+                            class="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg p-2.5 text-gray-700 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
+                            <option value="mph">mph</option>
+                            <option value="kmh">km/h</option>
+                            <option value="ms">m/s</option>
+                            <option value="knots">knots</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label
+                            class="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mb-2">Pressure</label>
+                        <select id="setting-pressure"
+                            class="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg p-2.5 text-gray-700 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
+                            <option value="inHg">inHg</option>
+                            <option value="hPa">hPa</option>
+                            <option value="mb">mb</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label
+                            class="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mb-2">Rain</label>
+                        <select id="setting-rain"
+                            class="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg p-2.5 text-gray-700 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
+                            <option value="in">Inches (in)</option>
+                            <option value="mm">Millimeters (mm)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mb-2">Solar
+                        Radiation</label>
+                    <select id="setting-solar"
+                        class="w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg p-2.5 text-gray-700 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition">
+                        <option value="wm2">Watts/m² (w/m²)</option>
+                        <option value="lux">Lux (lx)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Device Management Tab -->
+            <div id="content-devices" class="p-8 space-y-6 hidden">
+                <div
+                    class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-6">
+                    <h3 class="text-blue-800 dark:text-blue-300 font-bold mb-2"><i
+                            class="fas fa-info-circle mr-2"></i>How to Connect</h3>
+                    <p class="text-sm text-blue-700 dark:text-blue-400">
+                        1. Click <b>"Generate New Station"</b> below.<br>
+                        2. Copy the <b>Station ID</b> and <b>Station Key</b>.<br>
+                        3. Enter them into your Vevor Station's "Custom Server" settings.
+                    </p>
+                </div>
+
+                <button onclick="createNewStation()"
+                    class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg transition shadow-md flex items-center justify-center">
+                    <i class="fas fa-plus-circle mr-2"></i> Generate New Station
+                </button>
+
+                <div id="device-list" class="space-y-3 max-h-60 overflow-y-auto pr-2 mt-4">
+                    <!-- Devices injected here -->
+                    <div class="text-center text-gray-400 py-4">Loading devices...</div>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="bg-gray-50 dark:bg-gray-700/50 p-4 border-t dark:border-gray-700 flex justify-end space-x-3">
+                <button onclick="closeSettings()"
+                    class="px-6 py-2.5 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition font-medium">Close</button>
+                <button onclick="saveSettings()"
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-2.5 rounded-lg transition font-bold shadow-lg hover:shadow-blue-500/30">Save
+                    Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Credentials Modal -->
+    <div id="credModal" class="fixed inset-0 bg-black/70 hidden items-center justify-center z-[60] backdrop-blur-sm">
+        <div
+            class="bg-white dark:bg-gray-800 rounded-2xl p-8 max-w-md w-full mx-4 shadow-2xl border border-gray-200 dark:border-gray-600 text-center">
+            <div class="mb-6">
+                <div
+                    class="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-green-100 dark:bg-green-900/30 mb-4">
+                    <i class="fas fa-check text-2xl text-green-600 dark:text-green-400"></i>
+                </div>
+                <h3 class="text-2xl font-bold text-gray-900 dark:text-white">Station Created!</h3>
+                <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">Enter these details into your weather station.
+                </p>
+            </div>
+
+            <div
+                class="bg-gray-50 dark:bg-gray-900 rounded-lg p-4 mb-6 text-left space-y-4 border border-gray-200 dark:border-gray-700">
+                <div>
+                    <label class="text-xs font-bold text-gray-500 uppercase">Station ID</label>
+                    <div class="flex justify-between items-center">
+                        <code class="text-lg font-mono font-bold text-blue-600 dark:text-blue-400"
+                            id="new-station-id">ST-XXXXXX</code>
+                        <button onclick="copyText('new-station-id')"
+                            class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i
+                                class="far fa-copy"></i></button>
+                    </div>
+                </div>
+                <div class="border-t border-gray-200 dark:border-gray-700 pt-3">
+                    <label class="text-xs font-bold text-gray-500 uppercase">Station Key</label>
+                    <div class="flex justify-between items-center">
+                        <code class="text-lg font-mono font-bold text-purple-600 dark:text-purple-400"
+                            id="new-station-key">xxxxxxxx</code>
+                        <button onclick="copyText('new-station-key')"
+                            class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i
+                                class="far fa-copy"></i></button>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="closeCredModal()"
+                class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition">Got
+                it</button>
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration & State ---
+        const defaultSettings = { temp: 'F', wind: 'mph', pressure: 'inHg', rain: 'in', solar: 'wm2', theme: 'day' };
+        let currentSettings = JSON.parse(localStorage.getItem('weatherSettings')) || defaultSettings;
+        let lastUpdate = Date.now();
+        let isOnline = true;
+        let currentStationId = localStorage.getItem('currentStationId') || null;
+        let stations = [];
+
+        // --- Initialization ---
+        function init() {
+            applyTheme(currentSettings.theme);
+            updateMoonPhase();
+            fetchStations(); // Fetch stations first
+
+            setInterval(fetchData, 10000); // Fast update
+            setInterval(checkHealth, 5000); // Health check
+            setInterval(updateTime, 1000);
+            setInterval(updateDynamicBackground, 60000); // Check background every minute
+        }
+
+        // --- Station Management ---
+        async function fetchStations() {
+            try {
+                const res = await fetch('/api/stations');
+                stations = await res.json();
+
+                // If no current station selected, select the first one
+                if (!currentStationId && stations.length > 0) {
+                    currentStationId = stations[0].id;
+                    localStorage.setItem('currentStationId', currentStationId);
+                }
+
+                updateStationSwitcher();
+                updateDeviceList();
+                fetchData(); // Fetch data after getting stations
+            } catch (e) {
+                console.error("Error fetching stations:", e);
+            }
+        }
+
+        async function createNewStation() {
+            try {
+                const res = await fetch('/api/stations', { method: 'POST' });
+                const data = await res.json();
+
+                // Show Credentials Modal
+                document.getElementById('new-station-id').innerText = data.id;
+                document.getElementById('new-station-key').innerText = data.station_key;
+                document.getElementById('credModal').classList.remove('hidden');
+                document.getElementById('credModal').classList.add('flex');
+
+                fetchStations();
+            } catch (e) {
+                alert("Error creating station");
+            }
+        }
+
+        function closeCredModal() {
+            document.getElementById('credModal').classList.add('hidden');
+            document.getElementById('credModal').classList.remove('flex');
+        }
+
+        function copyText(elementId) {
+            const text = document.getElementById(elementId).innerText;
+            navigator.clipboard.writeText(text);
+            // Could add a small toast here
+        }
+
+        function updateStationSwitcher() {
+            const list = document.getElementById('station-list-dropdown');
+            list.innerHTML = '';
+
+            const currentStation = stations.find(s => s.id === currentStationId);
+            document.getElementById('station-name-display').innerText = currentStation ? (currentStation.name || currentStation.id) : 'NO STATIONS';
+
+            stations.forEach(s => {
+                const item = document.createElement('a');
+                item.href = '#';
+                item.className = `block px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 ${s.id === currentStationId ? 'font-bold text-blue-600' : ''}`;
+                item.innerText = s.name || s.id;
+                item.onclick = (e) => {
+                    e.preventDefault();
+                    currentStationId = s.id;
+                    localStorage.setItem('currentStationId', currentStationId);
+                    updateStationSwitcher();
+                    fetchData();
+                };
+                list.appendChild(item);
+            });
+        }
+
+        function updateDeviceList() {
+            const list = document.getElementById('device-list');
+            list.innerHTML = '';
+
+            if (stations.length === 0) {
+                list.innerHTML = '<div class="text-center text-gray-400 py-4">No stations found. Generate one to start.</div>';
+                return;
+            }
+
+            stations.forEach(s => {
+                const div = document.createElement('div');
+                div.className = "bg-gray-50 dark:bg-gray-700/50 p-4 rounded-lg border border-gray-200 dark:border-gray-600";
+                div.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="flex-1 mr-4">
+                            <input type="text" value="${s.name || s.id}" id="name-${s.id}" class="w-full bg-transparent border-b border-transparent focus:border-blue-500 outline-none text-gray-800 dark:text-white font-bold text-lg" placeholder="Station Name">
+                        </div>
+                        <div class="flex space-x-2">
+                            <button onclick="renameStation('${s.id}')" class="text-blue-500 hover:text-blue-700 text-sm font-bold" title="Save Name"><i class="fas fa-save"></i></button>
+                            <button onclick="deleteStation('${s.id}')" class="text-red-500 hover:text-red-700 text-sm" title="Delete Station"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-xs font-mono bg-white dark:bg-gray-800 p-2 rounded border dark:border-gray-700">
+                        <div>
+                            <span class="text-gray-400 uppercase">ID:</span> <span class="text-blue-600 dark:text-blue-400 select-all">${s.id}</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-gray-400 uppercase">Key:</span> <span class="text-purple-600 dark:text-purple-400 select-all">${s.station_key}</span>
+                        </div>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        async function renameStation(id) {
+            const newName = document.getElementById(`name-${id}`).value;
+            await fetch(`/api/stations/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: newName })
+            });
+            fetchStations(); // Refresh
+        }
+
+        async function deleteStation(id) {
+            if (confirm('Are you sure you want to delete this station?')) {
+                await fetch(`/api/stations/${id}`, { method: 'DELETE' });
+                if (currentStationId === id) {
+                    currentStationId = null;
+                    localStorage.removeItem('currentStationId');
+                }
+                fetchStations();
+            }
+        }
+
+        // --- Theme & Background Engine ---
+        function toggleDarkMode() {
+            const newTheme = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+
+            if (document.documentElement.classList.contains('dark')) {
+                document.documentElement.classList.remove('dark');
+                updateDynamicBackground(); // Restore dynamic
+            } else {
+                document.documentElement.classList.add('dark');
+                document.body.className = 'bg-night min-h-screen flex flex-col'; // Force night bg
+            }
+
+            updateChartTheme();
+        }
+
+        function updateDynamicBackground() {
+            if (document.documentElement.classList.contains('dark')) return; // Don't override if manually dark
+
+            const hour = new Date().getHours();
+            let bgClass = 'bg-day';
+
+            if (hour >= 5 && hour < 8) bgClass = 'bg-dawn';
+            else if (hour >= 8 && hour < 17) bgClass = 'bg-day';
+            else if (hour >= 17 && hour < 20) bgClass = 'bg-dusk';
+            else bgClass = 'bg-night';
+
+            document.body.className = `${bgClass} min-h-screen flex flex-col`;
+
+            // Auto-set dark mode for night
+            if (bgClass === 'bg-night') {
+                document.documentElement.classList.add('dark');
+                document.getElementById('theme-icon').className = 'fas fa-sun text-xl drop-shadow-md';
+            } else {
+                document.documentElement.classList.remove('dark');
+                document.getElementById('theme-icon').className = 'fas fa-moon text-xl drop-shadow-md';
+            }
+            updateChartTheme();
+        }
+
+        function applyTheme(theme) {
+            updateDynamicBackground();
+        }
+
+        function updateChartTheme() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const color = isDark ? '#94a3b8' : '#64748b';
+            const gridColor = isDark ? '#334155' : '#e2e8f0';
+
+            [tempChart, windChart, pressureChart, solarChart].forEach(chart => {
+                chart.options.scales.x.ticks.color = color;
+                chart.options.scales.y.ticks.color = color;
+                if (chart.options.scales.y1) chart.options.scales.y1.ticks.color = color;
+                chart.options.scales.y.grid.color = gridColor;
+                chart.update('none');
+            });
+        }
+
+        // --- Settings Logic ---
+        function openSettings(tab = 'general') {
+            switchSettingsTab(tab);
+            document.getElementById('setting-temp').value = currentSettings.temp;
+            document.getElementById('setting-wind').value = currentSettings.wind;
+            document.getElementById('setting-pressure').value = currentSettings.pressure;
+            document.getElementById('setting-rain').value = currentSettings.rain;
+            document.getElementById('setting-solar').value = currentSettings.solar;
+            document.getElementById('settingsModal').classList.remove('hidden');
+            document.getElementById('settingsModal').classList.add('flex');
+        }
+
+        function switchSettingsTab(tab) {
+            document.getElementById('content-general').classList.add('hidden');
+            document.getElementById('content-devices').classList.add('hidden');
+            document.getElementById('tab-general').classList.remove('border-blue-600', 'text-blue-600');
+            document.getElementById('tab-devices').classList.remove('border-blue-600', 'text-blue-600');
+
+            document.getElementById(`content-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab-${tab}`).classList.add('border-blue-600', 'text-blue-600');
+        }
+
+        function closeSettings() {
+            document.getElementById('settingsModal').classList.add('hidden');
+            document.getElementById('settingsModal').classList.remove('flex');
+        }
+
+        function saveSettings() {
+            currentSettings = {
+                ...currentSettings,
+                temp: document.getElementById('setting-temp').value,
+                wind: document.getElementById('setting-wind').value,
+                pressure: document.getElementById('setting-pressure').value,
+                rain: document.getElementById('setting-rain').value,
+                solar: document.getElementById('setting-solar').value
+            };
+            localStorage.setItem('weatherSettings', JSON.stringify(currentSettings));
+            closeSettings();
+            fetchData();
+        }
+
+        // --- Conversion Logic ---
+        function convertTemp(f) { return currentSettings.temp === 'C' ? (f - 32) * 5 / 9 : f; }
+        function convertWind(mph) {
+            if (currentSettings.wind === 'kmh') return mph * 1.60934;
+            if (currentSettings.wind === 'ms') return mph * 0.44704;
+            if (currentSettings.wind === 'knots') return mph * 0.868976;
+            return mph;
+        }
+        function convertPressure(inHg) { return (currentSettings.pressure === 'hPa' || currentSettings.pressure === 'mb') ? inHg * 33.8639 : inHg; }
+        function convertRain(inch) { return currentSettings.rain === 'mm' ? inch * 25.4 : inch; }
+        function convertSolar(wm2) { return currentSettings.solar === 'lux' ? wm2 * 126.7 : wm2; }
+
+        // --- Zambretti Forecast Algorithm (Simplified) ---
+        function calculateForecast(pressure, trend, windDir) {
+            let forecast = "Settled Fine";
+            let icon = "fa-sun";
+
+            if (pressure < 29.5) {
+                forecast = "Stormy/Rain";
+                icon = "fa-bolt";
+            } else if (pressure < 29.8) {
+                forecast = "Rainy";
+                icon = "fa-cloud-showers-heavy";
+            } else if (pressure < 30.1) {
+                forecast = "Changeable";
+                icon = "fa-cloud-sun";
+            } else {
+                forecast = "Fine Weather";
+                icon = "fa-sun";
+            }
+
+            if (trend < -0.05) forecast += " (Falling)";
+            else if (trend > 0.05) forecast += " (Rising)";
+
+            return { text: forecast, icon: icon };
+        }
+
+        // --- Moon Phase Logic ---
+        function updateMoonPhase() {
+            const date = new Date();
+            let year = date.getFullYear();
+            let month = date.getMonth() + 1;
+            let day = date.getDate();
+
+            if (month < 3) { year--; month += 12; }
+            ++month;
+            let c = 365.25 * year;
+            let e = 30.6 * month;
+            let jd = c + e + day - 694039.09;
+            jd /= 29.5305882;
+            let b = parseInt(jd);
+            jd -= b;
+            b = Math.round(jd * 8);
+            if (b >= 8) b = 0;
+
+            const phases = [
+                { name: "New Moon", icon: "fa-circle" },
+                { name: "Waxing Crescent", icon: "fa-moon" },
+                { name: "First Quarter", icon: "fa-adjust" },
+                { name: "Waxing Gibbous", icon: "fa-moon" },
+                { name: "Full Moon", icon: "fa-circle text-yellow-200" },
+                { name: "Waning Gibbous", icon: "fa-moon fa-flip-horizontal" },
+                { name: "Last Quarter", icon: "fa-adjust fa-flip-horizontal" },
+                { name: "Waning Crescent", icon: "fa-moon fa-flip-horizontal" }
+            ];
+
+            const phase = phases[b];
+            document.getElementById('moon-phase-name').innerText = phase.name;
+        }
+
+        // --- Health Check ---
+        function checkHealth() {
+            const now = Date.now();
+            const diff = now - lastUpdate;
+            const indicator = document.getElementById('status-indicator');
+
+            if (diff > 60000) {
+                isOnline = false;
+                indicator.classList.remove('bg-green-500');
+                indicator.classList.add('bg-red-500');
+                indicator.classList.remove('status-dot');
+            } else {
+                isOnline = true;
+                indicator.classList.remove('bg-red-500');
+                indicator.classList.add('bg-green-500');
+                indicator.classList.add('status-dot');
+            }
+        }
+
+        // --- Helper Functions ---
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('current-time').innerText = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            document.getElementById('current-date').innerText = now.toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+        }
+
+        function getWindDirection(degrees) {
+            const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+            const index = Math.round(((degrees %= 360) < 0 ? degrees + 360 : degrees) / 45) % 8;
+            return directions[index];
+        }
+
+        function downloadExcel() {
+            let url = '/export/excel';
+            if (currentStationId) url += `?station_id=${currentStationId}`;
+            window.location.href = url;
+        }
+
+        // --- Charts Initialization ---
+        const commonOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { labels: { usePointStyle: true, boxWidth: 6 } } },
+            scales: {
+                x: { grid: { display: false } },
+                y: { border: { display: false }, grid: { borderDash: [2, 4] } }
+            },
+            elements: { point: { radius: 0, hitRadius: 10, hoverRadius: 4 } }
+        };
+
+        const tempChart = new Chart(document.getElementById('tempChart'), {
+            type: 'line',
+            data: {
+                datasets: [
+                    { label: 'Temp', borderColor: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', tension: 0.4, fill: true, yAxisID: 'y' },
+                    { label: 'Humidity', borderColor: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.0)', tension: 0.4, yAxisID: 'y1' }
+                ]
+            },
+            options: { ...commonOptions, scales: { ...commonOptions.scales, y: { position: 'left' }, y1: { position: 'right', grid: { drawOnChartArea: false } } } }
+        });
+
+        const windChart = new Chart(document.getElementById('windChart'), {
+            type: 'line',
+            data: {
+                datasets: [
+                    { label: 'Speed', borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', tension: 0.4, fill: true },
+                    { label: 'Gust', borderColor: '#059669', borderDash: [4, 4], tension: 0.4 }
+                ]
+            },
+            options: commonOptions
+        });
+
+        const pressureChart = new Chart(document.getElementById('pressureChart'), {
+            type: 'line',
+            data: {
+                datasets: [
+                    { label: 'Pressure', borderColor: '#8b5cf6', backgroundColor: 'rgba(139, 92, 246, 0.1)', tension: 0.4, fill: true, yAxisID: 'y' },
+                    { label: 'Rain Rate', type: 'bar', backgroundColor: '#60a5fa', yAxisID: 'y1' }
+                ]
+            },
+            options: { ...commonOptions, scales: { ...commonOptions.scales, y: { position: 'left' }, y1: { position: 'right', grid: { drawOnChartArea: false }, min: 0 } } }
+        });
+
+        const solarChart = new Chart(document.getElementById('solarChart'), {
+            type: 'line',
+            data: {
+                datasets: [
+                    { label: 'Solar', borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.2)', tension: 0.4, fill: true, yAxisID: 'y' },
+                    { label: 'UV', borderColor: '#ec4899', backgroundColor: 'rgba(236, 72, 153, 0.0)', tension: 0.4, yAxisID: 'y1' }
+                ]
+            },
+            options: { ...commonOptions, scales: { ...commonOptions.scales, y: { position: 'left' }, y1: { position: 'right', grid: { drawOnChartArea: false }, min: 0 } } }
+        });
+
+        // --- Data Fetching ---
+        async function fetchData() {
+            if (!currentStationId) return;
+
+            try {
+                // Update Labels
+                document.getElementById('temp-unit').innerText = '°' + currentSettings.temp;
+                document.getElementById('dew-unit').innerText = '°' + currentSettings.temp;
+                document.getElementById('wind-unit').innerText = currentSettings.wind;
+                document.getElementById('pressure-unit').innerText = currentSettings.pressure;
+                document.getElementById('rain-unit').innerText = currentSettings.rain + '/h';
+                document.getElementById('solar-unit').innerText = currentSettings.solar === 'lux' ? 'lx' : 'w/m²';
+
+                document.querySelectorAll('.table-temp-unit').forEach(el => el.innerText = '°' + currentSettings.temp);
+                document.querySelectorAll('.table-wind-unit').forEach(el => el.innerText = currentSettings.wind);
+                document.querySelectorAll('.table-pressure-unit').forEach(el => el.innerText = currentSettings.pressure);
+                document.querySelectorAll('.table-rain-unit').forEach(el => el.innerText = currentSettings.rain);
+                document.querySelectorAll('.table-solar-unit').forEach(el => el.innerText = currentSettings.solar === 'lux' ? 'lx' : 'w/m²');
+
+                // 1. Get Current Data
+                const currentRes = await fetch(`/api/current?station_id=${currentStationId}`);
+                const currentData = await currentRes.json();
+
+                if (currentData.tempf !== undefined) {
+                    lastUpdate = Date.now();
+
+                    document.getElementById('temp').innerText = convertTemp(currentData.tempf).toFixed(1);
+                    document.getElementById('feels-like').innerText = currentData.windchillf ? convertTemp(currentData.windchillf).toFixed(1) + '°' : '--°';
+                    document.getElementById('humidity').innerText = currentData.humidity;
+                    document.getElementById('dewpoint').innerText = currentData.dewptf ? convertTemp(currentData.dewptf).toFixed(1) : '--';
+                    document.getElementById('pressure').innerText = convertPressure(currentData.baromin).toFixed(2);
+                    document.getElementById('uv').innerText = currentData.UV;
+                    document.getElementById('solar').innerText = convertSolar(currentData.solarradiation).toFixed(0);
+                    document.getElementById('rain').innerText = convertRain(currentData.rainin).toFixed(2);
+
+                    document.getElementById('wind-speed').innerText = convertWind(currentData.windspeedmph).toFixed(1);
+                    document.getElementById('wind-gust').innerText = convertWind(currentData.windgustmph).toFixed(1);
+                    document.getElementById('wind-dir-text').innerText = `${getWindDirection(currentData.winddir)} (${currentData.winddir}°)`;
+                    document.getElementById('wind-arrow').style.transform = `rotate(${currentData.winddir - 45}deg)`;
+
+                    // Forecast
+                    const forecast = calculateForecast(currentData.baromin, 0, currentData.winddir);
+                    document.getElementById('forecast-text').innerText = forecast.text;
+                    document.getElementById('weather-icon').className = `fas ${forecast.icon} text-yellow-500 text-7xl mb-3 drop-shadow-lg transition-transform hover:scale-110 duration-300`;
+
+                    // Update Ticker
+                    const tickerText = `Latest Update: ${new Date(currentData.timestamp).toLocaleTimeString()} | Temp: ${convertTemp(currentData.tempf).toFixed(1)}°${currentSettings.temp} | Wind: ${convertWind(currentData.windspeedmph).toFixed(1)} ${currentSettings.wind} | Pressure: ${convertPressure(currentData.baromin).toFixed(2)} ${currentSettings.pressure} | Forecast: ${forecast.text}`;
+                    document.getElementById('weather-ticker').innerText = tickerText;
+                }
+
+                // 2. Get History Data
+                const historyRes = await fetch(`/api/history?limit=24&station_id=${currentStationId}`);
+                const historyData = await historyRes.json();
+
+                // Update Table
+                const tableBody = document.getElementById('history-table-body');
+                tableBody.innerHTML = '';
+                historyData.forEach(row => {
+                    const tr = document.createElement('tr');
+                    tr.className = "bg-white dark:bg-gray-800 border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition";
+                    const date = new Date(row.timestamp);
+                    tr.innerHTML = `
+                        <td class="px-6 py-4 font-medium whitespace-nowrap">${date.toLocaleTimeString()}</td>
+                        <td class="px-6 py-4">${convertTemp(row.tempf).toFixed(1)}°</td>
+                        <td class="px-6 py-4">${row.humidity}%</td>
+                        <td class="px-6 py-4">${convertWind(row.windspeedmph).toFixed(1)} <span class="text-xs text-gray-400">${getWindDirection(row.winddir)}</span></td>
+                        <td class="px-6 py-4">${convertPressure(row.baromin).toFixed(2)}</td>
+                        <td class="px-6 py-4">${convertRain(row.rainin).toFixed(2)}</td>
+                        <td class="px-6 py-4">${convertSolar(row.solarradiation).toFixed(0)}</td>
+                        <td class="px-6 py-4">${row.UV}</td>
+                    `;
+                    tableBody.appendChild(tr);
+                });
+
+                // Update Charts
+                const chartData = [...historyData].reverse();
+                const labels = chartData.map(d => new Date(d.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+
+                tempChart.data.labels = labels;
+                tempChart.data.datasets[0].data = chartData.map(d => convertTemp(d.tempf));
+                tempChart.data.datasets[1].data = chartData.map(d => d.humidity);
+                tempChart.update();
+
+                windChart.data.labels = labels;
+                windChart.data.datasets[0].data = chartData.map(d => convertWind(d.windspeedmph));
+                windChart.data.datasets[1].data = chartData.map(d => convertWind(d.windgustmph));
+                windChart.update();
+
+                pressureChart.data.labels = labels;
+                pressureChart.data.datasets[0].data = chartData.map(d => convertPressure(d.baromin));
+                pressureChart.data.datasets[1].data = chartData.map(d => convertRain(d.rainin));
+                pressureChart.update();
+
+                solarChart.data.labels = labels;
+                solarChart.data.datasets[0].data = chartData.map(d => convertSolar(d.solarradiation));
+                solarChart.data.datasets[1].data = chartData.map(d => d.UV);
+                solarChart.update();
+
+            } catch (error) {
+                console.error("Error fetching data:", error);
+            }
+        }
+
+        // Start
+        init();
+
+    </script>
+</body>
+
+</html>
